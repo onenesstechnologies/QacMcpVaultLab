@@ -20,8 +20,28 @@ rather than a tautology.
 `qacvl/witness/` never imports `qacvl/audit/`.  That boundary is
 enforced by `tests/test_independence.py`, which parses the imports of
 both packages and fails if they touch.  The witness carries its own
-Keccak-256, its own secp256k1 and its own quorum JSON-RPC client, all
-written from the standard library alone.
+Keccak-256, its own secp256k1, its own quorum JSON-RPC client and its
+own Etherscan V2 client, all written from the standard library alone.
+
+## Finding vaults
+
+The laboratory does not take a list of vaults from anybody.  It finds
+them.
+
+A vault is a contract that emits ERC-4626 `Deposit` and `Withdraw`
+events, so the log stream is the census.  `find_vaults` reads the logs,
+counts the events per contract, and then reads each candidate's verified
+source.  A candidate earns a signal from what the chain did and a
+different signal from what the code says, and only carries two channels
+when both agree.
+
+    find_vaults      find the vaults on a chain
+    fetch_source     pull a target's verified source for analysis
+
+`fetch_source` writes the source under the data directory, so the static
+rules and the toolchain read it like any other source tree.  A contract
+that is not verified is reported as unverified, which is a fact rather
+than a finding.
 
 ## Scoring
 
@@ -109,7 +129,7 @@ heartbeat.
 
     python -m pytest tests -q
 
-87 tests, including the smoke test that runs two real agents over one
+122 tests, including the smoke test that runs two real agents over one
 vault and checks that no finding is duplicated.
 
 ## Configuration
@@ -121,18 +141,29 @@ ones that matter:
     QACVL_MCP_PATH      the endpoint path, default /mcp
     QACVL_MAX_AGENTS    the fleet ceiling, default 8
     QACVL_EXECUTION_MODE  local | external | docker
+    QACVL_CHAIN         the chain, for both the quorum and the explorer
     QACVL_RPC_URLS      comma separated providers, two are needed
     QACVL_QUORUM        how many must agree, default 2
+    QACVL_ETHERSCAN_API_KEY  the explorer key
+    QACVL_ETHERSCAN_AS_PROVIDER  count Etherscan in the quorum
     QACVL_AUTH_TOKEN    bearer token for the endpoint, optional
 
 A chain observation counts only when two providers return byte-identical
 bytes at a pinned block.  Nothing in this server can send a transaction.
 
+Etherscan V2 takes a chain id, not a host per chain, and the free plan
+covers Ethereum mainnet and Polygon only.  A chain the key cannot reach
+is reported as such rather than silently returning nothing.
+
 ## Deploying
 
 `render.yaml` is a Render blueprint: Python runtime, a 1 GB disk at
 `/var/data`, health check on `/health`.  Set `QACVL_RPC_URLS` and
-`QACVL_AUTH_TOKEN` as secrets.
+`QACVL_ETHERSCAN_API_KEY` as secrets.
+
+The endpoint is public unless `QACVL_AUTH_TOKEN` is set, in which case a
+bearer gate is put in front of it.  `PORT` is honoured, so the service
+listens where the platform routes to it.
 
 ## Documentation
 

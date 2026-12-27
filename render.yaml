@@ -17,20 +17,28 @@ services:
         value: /var/data
       - key: QACVL_HOST
         value: 0.0.0.0
-      - key: QACVL_PORT
-        value: 8000
+      # Render routes to the PORT it sets; the server reads it.
       - key: QACVL_MCP_PATH
         value: /mcp
       - key: QACVL_EXECUTION_MODE
         value: local
       - key: QACVL_MAX_AGENTS
-        value: "4"
+        value: "8"
+      # The explorer key covers Ethereum mainnet and Polygon on the free
+      # plan.  Etherscan V2 addresses a chain by id, not by host.
       - key: QACVL_CHAIN
-        value: bsc
+        value: ethereum
       - key: QACVL_QUORUM
         value: "2"
+      - key: QACVL_ETHERSCAN_API_KEY
+        sync: false
+      # Two independent providers, plus Etherscan as a third.  A chain
+      # observation counts only when two of them return identical bytes.
       - key: QACVL_RPC_URLS
         sync: false
+      - key: QACVL_ETHERSCAN_AS_PROVIDER
+        value: "true"
+      # The endpoint is public.  Set a token to put a bearer gate on it.
       - key: QACVL_AUTH_TOKEN
         sync: false
       - key: QACVL_OLLAMA_BASE_URL

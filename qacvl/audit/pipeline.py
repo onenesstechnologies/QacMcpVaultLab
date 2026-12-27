@@ -67,6 +67,14 @@ def collect(target: Dict[str, Any], rpc: Optional[Any] = None) -> Dict[str, Any]
                              "quorum": supply.get("quorum")})
         if supply.get("ok"):
             out["supply"] = _int_from_hex(supply.get("result"))
+
+        # A vault that cannot price itself is not a vault.  This read is
+        # what the price gate (A2) turns on, so it has to be made.
+        assets = rpc.total_assets(address)
+        out["reads"].append({"read": "totalAssets", "ok": assets.get("ok"),
+                             "quorum": assets.get("quorum")})
+        if assets.get("ok"):
+            out["total_assets"] = _int_from_hex(assets.get("result"))
     return out
 
 
@@ -141,35 +149,6 @@ def run(target: Dict[str, Any], rpc: Optional[Any] = None,
                             "code_quorum": observed.get("code_quorum"),
                         },
                     })
-
-                census = gate.census(bytecode)
-                gates.append(census)
-                if census["verdict"] == "PASS":
-                    findings.append({
-                        "title": "Deployed dispatch table enumerated",
-                        "category": "census",
-                        "severity": "INFO",
-                        "signals": ["S1_DISPATCH"],
-                        "channel": "onchain",
-                        "evidence": {
-                            "selectors": census["detail"]["selectors"],
-                            "sinks": census["detail"]["sinks"],
-                            "digest": gate.selector_fingerprint(census["detail"]["selectors"]),
-                        },
-                    })
-        signals = _value_signals(gv2)
-        findings.append({
-            "title": "Vault V2 dispatch present with a readable value sink",
-            "category": "vault-structure",
-            "severity": "INFO",
-            "signals": signals,
-            "channel": "onchain",
-            "evidence": {
-                "gates": [g.get("gate") for g in gates],
-                "checks": gv2.get("detail", {}).get("checks", []),
-                "code_quorum": observed.get("code_quorum"),
-            },
-        })
 
     census = gate.census(bytecode)
     gates.append(census)

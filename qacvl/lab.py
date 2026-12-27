@@ -15,11 +15,12 @@ import time
 from typing import Any, Dict, List, Optional
 
 from . import signals
-from .audit import pipeline, static, toolchain
+from .audit import pipeline, static, toolchain, vaults
 from .config import Config
 from .ledger import Ledger, dumps, loads, new_id, now
 from .witness import RpcWitness, verify_attestation
 from .witness import digest as witness_digest
+from .witness.etherscan import EtherscanClient, EtherscanError, EtherscanRpcProvider
 
 
 class VaultLab:
@@ -30,6 +31,7 @@ class VaultLab:
         self.cfg = cfg or Config.from_env()
         self.ledger = ledger or Ledger(self.cfg.db_path)
         self._rpc: Optional[RpcWitness] = None
+        self._etherscan: Optional[EtherscanClient] = None
         self._workers: List[threading.Thread] = []
         self._worker_stop = threading.Event()
         self._lock = threading.RLock()
@@ -39,11 +41,28 @@ class VaultLab:
     def rpc(self) -> RpcWitness:
         with self._lock:
             if self._rpc is None:
+                providers: List[Any] = []
+                if self.cfg.etherscan_as_provider and self.etherscan.configured:
+                    providers.append(EtherscanRpcProvider(self.etherscan))
                 self._rpc = RpcWitness(
                     self.cfg.rpc_urls, quorum=self.cfg.quorum,
                     timeout=self.cfg.rpc_timeout,
-                    pinned_block=self.cfg.pinned_block)
+                    pinned_block=self.cfg.pinned_block,
+                    providers=providers)
             return self._rpc
+
+    @property
+    def etherscan(self) -> EtherscanClient:
+        """The explorer client.  Read-only, and rate limited to the plan."""
+        with self._lock:
+            if self._etherscan is None:
+                self._etherscan = EtherscanClient(
+                    self.cfg.etherscan_api_key,
+                    chain=self.cfg.chain,
+                    base_url=self.cfg.etherscan_base_url,
+                    timeout=self.cfg.etherscan_timeout,
+                    max_calls_per_second=self.cfg.etherscan_calls_per_second)
+            return self._etherscan
 
     def close(self) -> None:
         self._worker_stop.set()
@@ -264,6 +283,160 @@ class VaultLab:
                 "count": len(claimed)}
 
     # -------------------------------------------------------------- findings
+    def find_vaults(self, limit: int = 10, from_block: Optional[int] = None,
+                    to_block: Optional[int] = None, include_source: bool = True,
+                    chain: Optional[str] = None) -> Dict[str, Any]:
+        """Find vault contracts on the chain.
+
+        The census comes from the log stream: a contract that emits
+        ERC-4626 Deposit or Withdraw events is a vault that has been
+        used.  Each candidate is then read for its verified source, so
+        the answer carries both what the chain did and what the code
+        says.  Two channels, and only if both agree.
+        """
+        client = self.etherscan
+        if not client.configured:
+            return {"ok": False,
+                    "error": "no etherscan api key configured; set "
+                             "QACVL_ETHERSCAN_API_KEY",
+                    "chain": chain or self.cfg.chain}
+        if chain and chain.lower() != client.chain:
+            return {"ok": False,
+                    "error": "the explorer client is bound to chain %r; "
+                             "restart with QACVL_CHAIN=%s to use another"
+                             % (client.chain, chain)}
+        limit = max(1, min(int(limit or 10), 100))
+        try:
+            head = client.block_number()
+            if head is None:
+                head = self.rpc.block_number()
+        except EtherscanError as exc:
+            return {"ok": False, "error": str(exc), "chain": client.chain}
+        if head is None:
+            return {"ok": False, "error": "no chain head available",
+                    "chain": client.chain}
+        upper = to_block if to_block is not None else head
+        lower = from_block if from_block is not None else max(0, upper - 200000)
+
+        entries: List[Dict[str, Any]] = []
+        topics = list(vaults.DEPOSIT_TOPICS) + list(vaults.WITHDRAW_TOPICS)
+        try:
+            for topic in topics:
+                entries.extend(client.logs(topic0=topic, from_block=lower,
+                                           to_block=upper, offset=1000))
+        except EtherscanError as exc:
+            return {"ok": False, "error": str(exc), "chain": client.chain,
+                    "from_block": lower, "to_block": upper}
+
+        census = vaults.classify_logs(entries)
+        candidates = census["candidates"][:limit]
+        results: List[Dict[str, Any]] = []
+        for candidate in candidates:
+            record = dict(candidate)
+            record["chain"] = client.chain
+            if include_source:
+                try:
+                    source = client.source_code(candidate["address"])
+                    text = "\n".join(f["content"] for f in source["files"])
+                    classification = vaults.classify_source(text)
+                    record["source"] = {
+                        "verified": source["is_verified"],
+                        "contract_name": source["contract_name"],
+                        "compiler": source["compiler"],
+                        "is_proxy": source["is_proxy"],
+                        "files": [f["path"] for f in source["files"]],
+                        "classification": classification,
+                    }
+                    record["score"] = vaults.score_candidate(candidate,
+                                                            classification)
+                except EtherscanError as exc:
+                    record["source"] = {"error": str(exc)}
+                    record["score"] = vaults.score_candidate(candidate)
+            else:
+                record["score"] = vaults.score_candidate(candidate)
+            results.append(record)
+
+        self.ledger.log_event("vaults_found", actor="operator",
+                               chain=client.chain, from_block=lower,
+                               to_block=upper, candidates=len(results))
+        return {
+            "ok": True,
+            "chain": client.chain,
+            "from_block": lower,
+            "to_block": upper,
+            "head": head,
+            "logs_scanned": len(entries),
+            "contracts_seen": census["contracts"],
+            "count": len(results),
+            "candidates": results,
+        }
+
+    def fetch_source(self, slot: str, address: Optional[str] = None,
+                     chain: Optional[str] = None) -> Dict[str, Any]:
+        """Fetch the verified source of a target and store it on disk.
+
+        The source is written under the data directory so that the
+        static rules and the toolchain can read it like any other
+        source tree.  Unverified contracts are reported as such; they
+        are not a finding, just a missing fact.
+        """
+        client = self.etherscan
+        if not client.configured:
+            return {"ok": False, "error": "no etherscan api key configured"}
+        target = self._target(slot)
+        if target is None and not address:
+            return {"ok": False, "error": "unknown target %r" % slot}
+        target_address = address or target.get("address")
+        try:
+            source = client.source_code(target_address)
+        except EtherscanError as exc:
+            return {"ok": False, "error": str(exc), "address": target_address}
+        if not source["is_verified"] or not source["files"]:
+            return {"ok": False,
+                    "error": "no verified source for %s" % target_address,
+                    "address": target_address,
+                    "verified": False}
+
+        root = os.path.join(self.cfg.data_dir, "sources", slot or "adhoc")
+        written: List[str] = []
+        for entry in source["files"]:
+            relative = entry["path"].replace("\\", "/").lstrip("/")
+            if ".." in relative.split("/"):
+                continue
+            destination = os.path.join(root, relative)
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            with open(destination, "w", encoding="utf-8") as handle:
+                handle.write(entry["content"])
+            written.append(destination)
+
+        text = "\n".join(f["content"] for f in source["files"])
+        classification = vaults.classify_source(text)
+        static_findings = static.scan_tree(root)
+        if target is not None:
+            self.ledger.upsert_target(
+                slot, target.get("address"), target.get("pubkey"),
+                target.get("chain") or client.chain, target.get("label"),
+                source=target.get("source"), repo_path=root)
+            self.ledger.log_event("source_fetched", actor="operator", slot=slot,
+                                  address=target_address,
+                                  files=len(written))
+        return {
+            "ok": True,
+            "slot": slot,
+            "address": target_address,
+            "chain": client.chain,
+            "root": root,
+            "files": written,
+            "verified": True,
+            "contract_name": source["contract_name"],
+            "compiler": source["compiler"],
+            "is_proxy": source["is_proxy"],
+            "implementation": source["implementation"],
+            "classification": classification,
+            "static_findings": len(static_findings),
+            "findings": static_findings,
+        }
+
     def submit_audit(self, agent_id: str, slot: str,
                      findings: Optional[List[Dict[str, Any]]] = None,
                      drops: Optional[List[Dict[str, Any]]] = None

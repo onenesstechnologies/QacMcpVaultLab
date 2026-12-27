@@ -41,7 +41,7 @@ def test_tool_names_are_unique():
 
 
 def test_the_tool_surface_is_the_declared_size():
-    assert len(toolspec.TOOLS) == 22
+    assert len(toolspec.TOOLS) == 24
 
 
 def test_every_tool_declares_its_parameters():

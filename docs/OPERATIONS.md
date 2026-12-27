@@ -53,7 +53,9 @@ To raise the ceiling, raise `QACVL_MAX_AGENTS` in every service in
 ## The workflow
 
     spawn_agent       start the fleet
+    find_vaults       find the vaults on a chain
     register_target   name a vault: slot, address, optional pubkey
+    fetch_source      pull the verified source for a target
     assign_target     lease it to an agent
     claim_work        an agent asking for work on its own
     submit_audit      findings and drops
@@ -103,10 +105,49 @@ disk at `/var/data` and a health check on `/health`.
 
 Set these as secrets:
 
-    QACVL_RPC_URLS      two comma separated providers
-    QACVL_AUTH_TOKEN    bearer token for the endpoint
+    QACVL_RPC_URLS          two comma separated providers
+    QACVL_ETHERSCAN_API_KEY the explorer key
+
+`QACVL_AUTH_TOKEN` is optional.  With no token the MCP endpoint is
+public: anyone with the URL can use it.  Set one to put a bearer gate
+in front of it.
 
 `QACVL_EXECUTION_MODE` defaults to `local` on Render, because a managed
 service cannot start sibling containers.  Raise `QACVL_MAX_AGENTS`
 carefully there: each agent is a thread in the same process, and each
 one may start a toolchain build.
+
+The port is not pinned.  Render routes to the `PORT` it sets, and the
+server reads it when `QACVL_PORT` is absent, so the same image works
+behind Compose (which sets `QACVL_HOST_PORT` on the host side) and
+behind Render.
+
+## Finding vaults in production
+
+    find_vaults        the census: ERC-4626 events, per contract
+    fetch_source       verified source for a target, on disk
+
+`find_vaults` needs `QACVL_ETHERSCAN_API_KEY` and a chain the key can
+reach.  On the free plan that is Ethereum mainnet and Polygon; BSC,
+Optimism and Base are refused by Etherscan and the refusal is reported
+as an error rather than as an empty result.
+
+`QACVL_ETHERSCAN_AS_PROVIDER=true` counts Etherscan as a third vote in
+the chain-read quorum, which makes the quorum easier to reach and
+harder to satisfy by accident: a real explorer and a real RPC endpoint
+have to return identical bytes at the same block.
+
+## Troubleshooting the explorer
+
+**`find_vaults` says the key cannot reach the chain.**  The free plan
+covers Ethereum mainnet and Polygon.  Set `QACVL_CHAIN` to `ethereum`
+or `polygon`.
+
+**`find_vaults` returns nothing.**  The default window is the last
+200,000 blocks.  Widen it with `from_block` and `to_block`, or narrow it
+to the block range where the vault was deployed.
+
+**A candidate has one channel, not two.**  It emitted vault events but
+its source did not classify as a vault.  Read the `source.classification`
+block on the candidate: `core_missing` names the functions that are
+absent.

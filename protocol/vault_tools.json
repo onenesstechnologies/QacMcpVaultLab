@@ -307,6 +307,47 @@
       "returns": "object"
     },
     {
+      "name": "find_vaults",
+      "summary": "Find vault contracts on the chain from the events they emit.",
+      "params": {
+        "limit": {
+          "type": "integer",
+          "default": 10,
+          "maximum": 100
+        },
+        "from_block": {
+          "type": "integer"
+        },
+        "to_block": {
+          "type": "integer"
+        },
+        "include_source": {
+          "type": "boolean",
+          "default": true
+        },
+        "chain": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "fetch_source",
+      "summary": "Fetch a target's verified source and store it for analysis.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "chain": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
       "name": "adjudicate_finding",
       "summary": "Re-score a finding from its observations and state its tier.",
       "params": {
@@ -517,5 +558,5 @@
       "returns": "object"
     }
   ],
-  "tool_count": 22
+  "tool_count": 24
 }

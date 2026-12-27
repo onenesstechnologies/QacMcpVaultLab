@@ -6,6 +6,8 @@ to disagree with it.
 
 from .attestation import (address_from_public, canonical_bytes, digest,
                           sign_claim, verify_attestation)
+from .etherscan import (EtherscanClient, EtherscanError, EtherscanRpcProvider,
+                        chain_id_for, parse_source_files)
 from .keccak import keccak256, keccak256_hex, keccak256_text
 from .rpc import RpcWitness, RpcError
 
@@ -13,4 +15,6 @@ __all__ = [
     "address_from_public", "canonical_bytes", "digest", "sign_claim",
     "verify_attestation", "keccak256", "keccak256_hex", "keccak256_text",
     "RpcWitness", "RpcError",
+    "EtherscanClient", "EtherscanError", "EtherscanRpcProvider",
+    "chain_id_for", "parse_source_files",
 ]

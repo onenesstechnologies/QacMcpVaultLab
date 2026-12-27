@@ -158,6 +158,24 @@ def build_server(cfg: Optional[Config] = None, lab: Optional[VaultLab] = None):
     # --------------------------------------------------------------- findings
     @tool
     @safe
+    def find_vaults(limit: int = 10, from_block: Optional[int] = None,
+                    to_block: Optional[int] = None,
+                    include_source: bool = True,
+                    chain: Optional[str] = None) -> Dict[str, Any]:
+        """Find vault contracts on the chain from their own events."""
+        return lab.find_vaults(limit=limit, from_block=from_block,
+                               to_block=to_block,
+                               include_source=include_source, chain=chain)
+
+    @tool
+    @safe
+    def fetch_source(slot: str, address: Optional[str] = None,
+                     chain: Optional[str] = None) -> Dict[str, Any]:
+        """Fetch a target's verified source and store it for analysis."""
+        return lab.fetch_source(slot, address, chain)
+
+    @tool
+    @safe
     def submit_audit(agent_id: str, slot: str,
                      findings: Optional[list] = None,
                      drops: Optional[list] = None) -> Dict[str, Any]:

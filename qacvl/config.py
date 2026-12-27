@@ -53,6 +53,28 @@ def _csv(name: str, default: Tuple[str, ...] = ()) -> Tuple[str, ...]:
     return parts if parts else default
 
 
+def _port() -> int:
+    """The port to listen on.
+
+    QACVL_PORT wins when it is set.  Otherwise the platform's PORT is
+    used, because that is what a managed host routes to.  Only when
+    neither is present does the default apply.
+    """
+    explicit = os.environ.get("QACVL_PORT", "").strip()
+    if explicit:
+        try:
+            return int(explicit)
+        except ValueError:
+            pass
+    platform = os.environ.get("PORT", "").strip()
+    if platform:
+        try:
+            return int(platform)
+        except ValueError:
+            pass
+    return 8000
+
+
 @dataclass(frozen=True)
 class Config:
     # --- service identity -------------------------------------------------
@@ -92,6 +114,14 @@ class Config:
     pinned_block: Optional[int] = None
     rpc_timeout: float = 12.0
 
+    # --- explorer ---------------------------------------------------------
+    # Etherscan V2, used to find vaults and to read verified source.
+    etherscan_api_key: str = ""
+    etherscan_base_url: str = "https://api.etherscan.io/v2/api"
+    etherscan_timeout: float = 30.0
+    etherscan_calls_per_second: float = 3.0
+    etherscan_as_provider: bool = False
+
     # --- workspace --------------------------------------------------------
     repo_root: str = ""
     allowed_roots: Tuple[str, ...] = ()
@@ -113,7 +143,7 @@ class Config:
             service_name=_s("QACVL_SERVICE_NAME", "qac-vault-lab"),
             version=_s("QACVL_VERSION", "0.1.0"),
             host=_s("QACVL_HOST", "0.0.0.0"),
-            port=_i("QACVL_PORT", 8000),
+            port=_port(),
             mcp_path=_s("QACVL_MCP_PATH", "/mcp"),
             data_dir=_s("QACVL_DATA_DIR", "/var/data"),
             auth_token=os.environ.get("QACVL_AUTH_TOKEN") or None,
@@ -139,6 +169,12 @@ class Config:
             quorum=_i("QACVL_QUORUM", 2),
             pinned_block=int(pinned) if pinned.isdigit() else None,
             rpc_timeout=_f("QACVL_RPC_TIMEOUT", 12.0),
+            etherscan_api_key=os.environ.get("QACVL_ETHERSCAN_API_KEY") or "",
+            etherscan_base_url=_s("QACVL_ETHERSCAN_BASE_URL",
+                                  "https://api.etherscan.io/v2/api"),
+            etherscan_timeout=_f("QACVL_ETHERSCAN_TIMEOUT", 30.0),
+            etherscan_calls_per_second=_f("QACVL_ETHERSCAN_CALLS_PER_SECOND", 3.0),
+            etherscan_as_provider=_b("QACVL_ETHERSCAN_AS_PROVIDER", False),
             repo_root=_s("QACVL_REPO_ROOT", ""),
             allowed_roots=_csv("QACVL_ALLOWED_ROOTS"),
             toolchain_timeout=_f("QACVL_TOOLCHAIN_TIMEOUT", 900.0),
