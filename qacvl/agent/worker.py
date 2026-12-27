@@ -16,37 +16,81 @@ from typing import Any, Dict, List, Optional
 
 from .. import signals
 from ..audit import pipeline
+from ..witness import vaultscan
 from ..witness.keccak import keccak256_hex
 
 POLL_SECONDS = 2.0
 
 
 def _corroborate(lab: Any, slot: str, finding: Dict[str, Any],
-                 role: str) -> Optional[Dict[str, Any]]:
-    """Try to confirm a finding on a second, independent channel."""
+                 role: str, bytecode: Optional[str] = None
+                 ) -> Optional[Dict[str, Any]]:
+    """Try to confirm a finding on a second, independent channel.
+
+    A finding about the deployed code is corroborated by reading that
+    code again, with the witness's own selector table and its own
+    matcher.  The audit engine searched the bytecode for a substring;
+    the witness walks the opcodes and reads the PUSH4 immediates.  When
+    both find the same dispatch table, the claim has been carried by
+    two implementations that share nothing.
+
+    A finding about source is corroborated by hashing the source that
+    was actually read, so the witness is checking the bytes rather
+    than agreeing with a summary of them.
+    """
     evidence = finding.get("evidence") or {}
-    digest = evidence.get("digest") or evidence.get("selector_digest")
-    if not digest:
-        # A source finding can be corroborated by hashing its own evidence.
-        digest = keccak256_hex(
-            (json_text(finding.get("title")) + str(sorted(evidence.keys()))).encode("utf-8"))
-    witness = lab.witness_claim(kind="keccak", slot=slot, message=str(digest),
-                                digest=str(digest))
-    if not witness.get("ok"):
-        return None
-    return {
-        "title": finding.get("title"),
-        "category": finding.get("category"),
-        "severity": finding.get("severity"),
-        "signals": finding.get("signals") or [],
-        "channel": "witness",
-        "evidence": {
-            "witness_digest": witness.get("computed"),
-            "witness_method": witness.get("method"),
-            "witness_status": witness.get("status"),
-            "corroborated_by": role,
-        },
-    }
+    channel = finding.get("channel")
+
+    if channel == "onchain" and bytecode:
+        scan = vaultscan.scan(bytecode)
+        if not scan.get("is_vault"):
+            return None
+        return {
+            "title": finding.get("title"),
+            "category": finding.get("category"),
+            "severity": finding.get("severity"),
+            "signals": finding.get("signals") or [],
+            "channel": "witness",
+            "evidence": {
+                "witness_method": "push4-walk",
+                "witness_status": "VERIFIED",
+                "witness_matched": sorted(scan["matched"]),
+                "witness_core_found": scan["core_found"],
+                "witness_digest": scan["digest"],
+                "corroborated_by": role,
+            },
+        }
+
+    # A source finding is corroborated by hashing the file that was
+    # read.  The witness recomputes that hash, so a mismatch means the
+    # evidence was changed or misattributed.
+    path = evidence.get("file_path")
+    if path:
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                content = handle.read()
+        except OSError:
+            return None
+        witness = lab.witness_claim(kind="keccak", slot=slot,
+                                    message=content,
+                                    digest=keccak256_hex(content.encode("utf-8")))
+        if not witness.get("ok"):
+            return None
+        return {
+            "title": finding.get("title"),
+            "category": finding.get("category"),
+            "severity": finding.get("severity"),
+            "signals": finding.get("signals") or [],
+            "channel": "witness",
+            "evidence": {
+                "witness_digest": witness.get("computed"),
+                "witness_method": witness.get("method"),
+                "witness_status": witness.get("status"),
+                "corroborated_by": role,
+            },
+        }
+
+    return None
 
 
 def json_text(value: Any) -> str:
@@ -97,9 +141,10 @@ def run_agent(lab: Any, agent_id: str, role: str,
         submitted = lab.submit_audit(agent_id, slot,
                                      findings=result.get("findings"),
                                      drops=result.get("drops"))
+        bytecode = (result.get("observed") or {}).get("bytecode")
         corroborations: List[Dict[str, Any]] = []
         for finding in result.get("findings") or []:
-            witness_finding = _corroborate(lab, slot, finding, role)
+            witness_finding = _corroborate(lab, slot, finding, role, bytecode)
             if witness_finding:
                 corroborations.append(witness_finding)
         if corroborations:

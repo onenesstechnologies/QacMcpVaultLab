@@ -137,6 +137,11 @@ def run(target: Dict[str, Any], rpc: Optional[Any] = None,
                                   "reason": gv2["reason"], "detail": gv2.get("detail", {})})
                 else:
                     signals = _value_signals(gv2)
+                    total_assets = observed.get("total_assets")
+                    if total_assets:
+                        # A number is attached: the vault says how much it
+                        # holds, so what a drain would move is known.
+                        signals = list(signals) + ["S8_FUNDS_AT_RISK"]
                     findings.append({
                         "title": "Vault V2 dispatch present with a readable value sink",
                         "category": "vault-structure",
@@ -147,6 +152,9 @@ def run(target: Dict[str, Any], rpc: Optional[Any] = None,
                             "gates": [g.get("gate") for g in gates],
                             "checks": gv2.get("detail", {}).get("checks", []),
                             "code_quorum": observed.get("code_quorum"),
+                            "total_assets": total_assets,
+                            "code_digest": gate.selector_fingerprint(
+                                gate.census(bytecode)["detail"]["selectors"]),
                         },
                     })
 

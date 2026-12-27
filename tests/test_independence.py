@@ -50,3 +50,36 @@ def test_audit_engine_does_not_import_the_witness_at_all():
 def test_the_two_halves_are_physically_separate():
     assert WATCH.is_dir() and AUDIT.is_dir()
     assert WATCH.resolve() != AUDIT.resolve()
+
+
+def test_the_witness_selector_table_is_computed_not_copied():
+    """The witness computes its own selectors from its own Keccak.
+
+    A copied table would make the corroboration a tautology: the
+    witness would be agreeing with the audit engine's arithmetic.
+    """
+    from qacvl.witness import vaultscan
+    from qacvl.witness.keccak import keccak256_hex
+
+    for name, selector in vaultscan.selectors().items():
+        # keccak256_hex already carries the 0x prefix, so the selector is
+        # its first ten characters: 0x and four bytes.
+        real = keccak256_hex(name.encode())[:10]
+        assert selector == real, "%s: table has %s, real is %s" % (
+            name, selector, real)
+
+
+def test_the_witness_matcher_is_not_the_audit_matcher():
+    """The two halves must read a dispatch table in different ways.
+
+    The audit engine searches the bytecode for a selector as a
+    substring.  The witness walks the opcodes.  If the witness used the
+    same search, a selector inside a data blob would satisfy both.
+    """
+    from qacvl.witness import vaultscan
+
+    table = vaultscan.selectors()
+    blob = table["deposit(uint256,address)"][2:]
+    payload = "7f" + "00" * 12 + blob + "00" * 12
+    result = vaultscan.scan("0x60" + payload)
+    assert "deposit(uint256,address)" not in result["matched"]

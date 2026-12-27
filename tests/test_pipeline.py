@@ -94,6 +94,31 @@ def test_a_vault_with_no_value_is_dropped_with_the_price_letter():
     assert "A2" in letters, result["drops"]
 
 
+def test_a_number_is_attached_when_the_vault_reports_its_holdings():
+    """A drain moves a known amount once the vault has priced itself."""
+    rpc = FakeRpc()
+    result = pipeline.run(dict(TARGET), rpc=rpc)
+    finding = [f for f in result["findings"]
+               if f["category"] == "vault-structure"][0]
+    assert "S8_FUNDS_AT_RISK" in finding["signals"]
+    assert finding["evidence"]["total_assets"] == 10 ** 18
+
+
+def test_no_number_is_attached_when_the_vault_holds_nothing():
+    """A vault that holds nothing has no number to attach.
+
+    The A2 price drop removes the vault-structure finding entirely, so
+    the check is that no finding anywhere carries the funds-at-risk
+    signal, and that the drop is logged with the right letter.
+    """
+    rpc = FakeRpc(total_assets=0)
+    result = pipeline.run(dict(TARGET), rpc=rpc)
+    for finding in result["findings"]:
+        assert "S8_FUNDS_AT_RISK" not in finding["signals"], finding
+    letters = [d["letter"] for d in result["drops"]]
+    assert "A2" in letters, result["drops"]
+
+
 def test_a_missing_source_tree_is_logged_as_price():
     rpc = RpcWitness(urls=(), quorum=2)
     result = pipeline.run(dict(TARGET), rpc=rpc)

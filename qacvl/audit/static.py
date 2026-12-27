@@ -160,7 +160,13 @@ def scan_file(path: str) -> List[Dict[str, Any]]:
         language = "rust"
     else:
         return []
-    return scan_text(text, language, os.path.basename(path))
+    findings = scan_text(text, language, os.path.basename(path))
+    for finding in findings:
+        # The path is kept so the witness can re-read the very bytes
+        # this finding was drawn from, rather than a summary of them.
+        finding["file_path"] = os.path.abspath(path)
+        finding["evidence"]["file_path"] = finding["file_path"]
+    return findings
 
 
 def iter_sources(root: str, limit: int = 400) -> List[str]:

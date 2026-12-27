@@ -119,3 +119,55 @@ def test_addresses_in_source_are_found():
     source = "address constant X = 0x1b4d88f5f38988bea334c79f48aa69beeefe2e1e;"
     assert vaults.addresses_in_source(source) == \
         ["0x1b4d88f5f38988bea334c79f48aa69beeefe2e1e"]
+
+
+def test_the_witness_reads_the_dispatch_table_its_own_way():
+    """The witness walks the opcodes; the audit engine greps for text.
+
+    They must agree on a real vault, because they are two readings of
+    the same deployed code.
+    """
+    from qacvl.witness import vaultscan
+
+    table = vaultscan.selectors()
+    bytecode = "0x6080604052" + "".join(
+        "63" + table[name][2:] for name in
+        ("deposit(uint256,address)", "withdraw(uint256,address,address)",
+         "totalAssets()", "asset()"))
+    result = vaultscan.scan(bytecode)
+    assert result["is_vault"] is True
+    assert result["core_missing"] == []
+    assert len(result["matched"]) == 4
+
+
+def test_the_witness_agrees_with_the_audit_engine_on_a_vault():
+    from qacvl.audit import gate
+    from qacvl.witness import vaultscan
+
+    table = vaultscan.selectors()
+    bytecode = "0x6080604052" + "".join(
+        "63" + table[name][2:] for name in
+        ("deposit(uint256,address)", "withdraw(uint256,address,address)",
+         "totalAssets()", "asset()", "totalSupply()"))
+    audit = gate.census(bytecode)
+    witness = vaultscan.scan(bytecode)
+    assert audit["verdict"] == "PASS"
+    assert witness["is_vault"] is True
+    # The audit engine's table and the witness's table name the same
+    # functions, and both implementations read them out of the code.
+    for name in ("deposit(uint256,address)", "withdraw(uint256,address,address)",
+                 "totalAssets()", "asset()"):
+        assert name in audit["detail"]["selectors"]
+        assert name in witness["matched"]
+
+
+def test_a_selector_inside_a_data_blob_is_not_a_dispatch():
+    """The witness reads opcodes, so a blob cannot fake a selector."""
+    from qacvl.witness import vaultscan
+
+    table = vaultscan.selectors()
+    blob = table["deposit(uint256,address)"][2:]
+    # A PUSH32 of data that happens to contain the selector bytes.
+    payload = "7f" + "00" * 12 + blob + "00" * 12
+    result = vaultscan.scan("0x60" + payload)
+    assert "deposit(uint256,address)" not in result["matched"]

@@ -10,6 +10,7 @@ from .etherscan import (EtherscanClient, EtherscanError, EtherscanRpcProvider,
                         chain_id_for, parse_source_files)
 from .keccak import keccak256, keccak256_hex, keccak256_text
 from .rpc import RpcWitness, RpcError
+from .vaultscan import scan as vault_scan, selectors as vault_selectors
 
 __all__ = [
     "address_from_public", "canonical_bytes", "digest", "sign_claim",
@@ -17,4 +18,5 @@ __all__ = [
     "RpcWitness", "RpcError",
     "EtherscanClient", "EtherscanError", "EtherscanRpcProvider",
     "chain_id_for", "parse_source_files",
+    "vault_scan", "vault_selectors",
 ]
