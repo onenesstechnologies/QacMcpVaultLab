@@ -91,8 +91,24 @@ def build_server(cfg: Optional[Config] = None, lab: Optional[VaultLab] = None):
     cfg = cfg or Config.from_env()
     lab = lab or VaultLab(cfg)
 
+    # FastMCP turns DNS-rebinding protection on by itself when the host
+    # looks like localhost, and then only localhost may connect.  On a
+    # public deployment the host is a platform hostname, so the guard is
+    # configured here: on when the operator names the hosts they serve,
+    # off otherwise.  Either way the endpoint is reachable by the URL.
+    transport_security = None
+    if cfg.allowed_hosts or cfg.allowed_origins:
+        from mcp.server.transport_security import TransportSecuritySettings
+
+        transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=list(cfg.allowed_hosts),
+            allowed_origins=list(cfg.allowed_origins))
+
     server = FastMCP(name=cfg.service_name, instructions=INSTRUCTIONS,
-                     streamable_http_path=cfg.mcp_path)
+                     streamable_http_path=cfg.mcp_path,
+                     host=cfg.host, port=cfg.port,
+                     transport_security=transport_security)
 
     def tool(fn: Callable[..., Any]) -> Callable[..., Any]:
         fn.__doc__ = (fn.__doc__ or "").strip()

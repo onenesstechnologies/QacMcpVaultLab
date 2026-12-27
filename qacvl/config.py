@@ -87,6 +87,13 @@ class Config:
     auth_token: Optional[str] = None
     log_level: str = "info"
 
+    # --- transport security ------------------------------------------------
+    # The Host header a client is allowed to use.  Empty means the
+    # guard is off, which is what a public deployment on a platform
+    # that routes to any hostname needs.
+    allowed_hosts: Tuple[str, ...] = ()
+    allowed_origins: Tuple[str, ...] = ()
+
     # --- agent fleet ------------------------------------------------------
     max_agents: int = 8
     execution_mode: str = "local"          # local | docker | external
@@ -148,6 +155,8 @@ class Config:
             data_dir=_s("QACVL_DATA_DIR", "/var/data"),
             auth_token=os.environ.get("QACVL_AUTH_TOKEN") or None,
             log_level=_s("QACVL_LOG_LEVEL", "info"),
+            allowed_hosts=_csv("QACVL_ALLOWED_HOSTS"),
+            allowed_origins=_csv("QACVL_ALLOWED_ORIGINS"),
             max_agents=_i("QACVL_MAX_AGENTS", 8),
             execution_mode=_s("QACVL_EXECUTION_MODE", "local").lower(),
             agent_image=_s("QACVL_AGENT_IMAGE", "qacvl-agent:latest"),

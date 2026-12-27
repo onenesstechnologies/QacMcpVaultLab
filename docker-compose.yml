@@ -34,8 +34,10 @@ services:
       QACVL_MAX_AGENTS: "8"
       QACVL_MCP_PATH: /mcp
       QACVL_QUORUM: "2"
-      QACVL_CHAIN: bsc
+      QACVL_CHAIN: ${QACVL_CHAIN:-ethereum}
       QACVL_RPC_URLS: ${QACVL_RPC_URLS:-}
+      QACVL_ETHERSCAN_API_KEY: ${QACVL_ETHERSCAN_API_KEY:-}
+      QACVL_ETHERSCAN_AS_PROVIDER: ${QACVL_ETHERSCAN_AS_PROVIDER:-true}
       QACVL_AUTH_TOKEN: ${QACVL_AUTH_TOKEN:-}
     volumes:
       - vaultlab-data:/var/data
@@ -121,6 +123,10 @@ services:
       QACVL_AGENT_ID: agent-8
       QACVL_AGENT_ROLE: quantify
       QACVL_EXECUTION_MODE: external
+      QACVL_CHAIN: ${QACVL_CHAIN:-ethereum}
+      QACVL_RPC_URLS: ${QACVL_RPC_URLS:-}
+      QACVL_ETHERSCAN_API_KEY: ${QACVL_ETHERSCAN_API_KEY:-}
+      QACVL_ETHERSCAN_AS_PROVIDER: ${QACVL_ETHERSCAN_AS_PROVIDER:-true}
 
 volumes:
   vaultlab-data:
