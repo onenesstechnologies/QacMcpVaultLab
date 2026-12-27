@@ -86,7 +86,7 @@ Eight roles, one per signal, so the agents never repeat work:
     entry         S5          toolchain    S6
     reproduction  S7          quantify     S8
 
-Three execution modes:
+Execution modes:
 
     local     the server runs the agents in its own threads
     external  each agent is its own container, sharing the ledger volume
@@ -109,7 +109,7 @@ heartbeat.
 
     python -m pytest tests -q
 
-83 tests, including the smoke test that runs two real agents over one
+87 tests, including the smoke test that runs two real agents over one
 vault and checks that no finding is duplicated.
 
 ## Configuration
