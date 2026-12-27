@@ -1,0 +1,126 @@
+# One MCP server and eight isolated audit agents.
+#
+# The agents share nothing but the ledger volume.  Each is its own
+# container, its own process, its own role.  The server never starts a
+# transaction and the agents never send one.
+
+x-agent: &agent
+  image: qacvl-server:latest
+  restart: unless-stopped
+  depends_on:
+    vaultlab:
+      condition: service_healthy
+  volumes:
+    - vaultlab-data:/var/data
+  command: ["python", "-m", "qacvl.agent.runner"]
+  healthcheck:
+    # An agent serves no HTTP.  It is alive when its own row in the
+    # shared ledger carries a recent heartbeat.
+    test: ["CMD", "python", "-m", "qacvl.agent.health"]
+    interval: 30s
+    timeout: 10s
+    retries: 3
+    start_period: 20s
+
+services:
+  vaultlab:
+    build: .
+    image: qacvl-server:latest
+    container_name: qacvl-mcp
+    restart: unless-stopped
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_EXECUTION_MODE: external
+      QACVL_MAX_AGENTS: "8"
+      QACVL_MCP_PATH: /mcp
+      QACVL_QUORUM: "2"
+      QACVL_CHAIN: bsc
+      QACVL_RPC_URLS: ${QACVL_RPC_URLS:-}
+      QACVL_AUTH_TOKEN: ${QACVL_AUTH_TOKEN:-}
+    volumes:
+      - vaultlab-data:/var/data
+    ports:
+      # Host port is configurable so the stack does not collide with
+      # something already listening.  The container always listens on 8000.
+      - "${QACVL_HOST_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  agent-1:
+    <<: *agent
+    container_name: qacvl-agent-1
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-1
+      QACVL_AGENT_ROLE: dispatch
+      QACVL_EXECUTION_MODE: external
+
+  agent-2:
+    <<: *agent
+    container_name: qacvl-agent-2
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-2
+      QACVL_AGENT_ROLE: valueflow
+      QACVL_EXECUTION_MODE: external
+
+  agent-3:
+    <<: *agent
+    container_name: qacvl-agent-3
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-3
+      QACVL_AGENT_ROLE: authority
+      QACVL_EXECUTION_MODE: external
+
+  agent-4:
+    <<: *agent
+    container_name: qacvl-agent-4
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-4
+      QACVL_AGENT_ROLE: capacity
+      QACVL_EXECUTION_MODE: external
+
+  agent-5:
+    <<: *agent
+    container_name: qacvl-agent-5
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-5
+      QACVL_AGENT_ROLE: entry
+      QACVL_EXECUTION_MODE: external
+
+  agent-6:
+    <<: *agent
+    container_name: qacvl-agent-6
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-6
+      QACVL_AGENT_ROLE: toolchain
+      QACVL_EXECUTION_MODE: external
+
+  agent-7:
+    <<: *agent
+    container_name: qacvl-agent-7
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-7
+      QACVL_AGENT_ROLE: reproduction
+      QACVL_EXECUTION_MODE: external
+
+  agent-8:
+    <<: *agent
+    container_name: qacvl-agent-8
+    environment:
+      QACVL_DATA_DIR: /var/data
+      QACVL_AGENT_ID: agent-8
+      QACVL_AGENT_ROLE: quantify
+      QACVL_EXECUTION_MODE: external
+
+volumes:
+  vaultlab-data:

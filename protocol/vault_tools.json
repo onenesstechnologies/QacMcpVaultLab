@@ -1,0 +1,521 @@
+{
+  "service": "qac-vault-lab",
+  "version": "0.1.0",
+  "protocol": "qac-vault-lab/1",
+  "description": "Orchestrates isolated agents to audit Solidity and Rust vault contracts for security bounties, and publishes evidence-tiered verdicts.",
+  "signals": {
+    "signal_weights": {
+      "S1_DISPATCH": 12,
+      "S2_VALUE_SINK": 18,
+      "S3_CONTROLLER": 10,
+      "S4_VAULTS_VALUE": 15,
+      "S5_PERMISSIONLESS_ENTRY": 12,
+      "S6_STATIC_DEFECT": 15,
+      "S7_REPRODUCTION": 12,
+      "S8_FUNDS_AT_RISK": 6
+    },
+    "signal_cap": 100,
+    "thresholds": {
+      "double_confirmed_score": 70,
+      "single_channel_score": 45
+    },
+    "tier_rules": {
+      "DOUBLE-CONFIRMED": "two or more independent channels, and at least 70 points",
+      "SINGLE-CHANNEL": "at least 45 points, but not corroborated to the double-confirmation bar",
+      "UNPROVEN": "below 45 points",
+      "WALL": "closed off by a structural proof"
+    },
+    "tiers": [
+      "DOUBLE-CONFIRMED",
+      "SINGLE-CHANNEL",
+      "UNPROVEN",
+      "WALL"
+    ],
+    "gate_letters": {
+      "A1": "authority",
+      "A2": "price",
+      "A3": "entry",
+      "A4": "freshness"
+    },
+    "roles": {
+      "dispatch": [
+        "S1_DISPATCH"
+      ],
+      "valueflow": [
+        "S2_VALUE_SINK"
+      ],
+      "authority": [
+        "S3_CONTROLLER"
+      ],
+      "capacity": [
+        "S4_VAULTS_VALUE"
+      ],
+      "entry": [
+        "S5_PERMISSIONLESS_ENTRY"
+      ],
+      "toolchain": [
+        "S6_STATIC_DEFECT"
+      ],
+      "reproduction": [
+        "S7_REPRODUCTION"
+      ],
+      "quantify": [
+        "S8_FUNDS_AT_RISK"
+      ]
+    },
+    "channels": [
+      "static",
+      "witness",
+      "onchain",
+      "reproduction",
+      "manual",
+      "code"
+    ],
+    "channel_labels": {
+      "static": "static analysis of source",
+      "witness": "independent witness recomputation",
+      "onchain": "read-only chain observation",
+      "reproduction": "live reproduction",
+      "manual": "human review",
+      "code": "source reading"
+    }
+  },
+  "tools": [
+    {
+      "name": "spawn_agent",
+      "summary": "Start isolated audit agents from the role pool and return their handles.",
+      "params": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "dispatch",
+            "valueflow",
+            "authority",
+            "capacity",
+            "entry",
+            "toolchain",
+            "reproduction",
+            "quantify"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 1
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "list_agents",
+      "summary": "List the fleet: role, state, container, heartbeat and call count.",
+      "params": {},
+      "returns": "object"
+    },
+    {
+      "name": "stop_agent",
+      "summary": "Stop one agent and release whatever it held.",
+      "params": {
+        "agent_id": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "register_target",
+      "summary": "Register a vault target as slot, address and optional pubkey.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "pubkey": {
+          "type": "string"
+        },
+        "chain": {
+          "type": "string",
+          "default": "bsc"
+        },
+        "label": {
+          "type": "string"
+        },
+        "repo_path": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "list_targets",
+      "summary": "List registered targets with their audit state.",
+      "params": {
+        "slot": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "assign_target",
+      "summary": "Lease a target to an agent, or to any free agent if none is named.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "agent_id": {
+          "type": "string"
+        },
+        "lease_seconds": {
+          "type": "integer",
+          "default": 900
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "submit_audit",
+      "summary": "Submit findings and drop records for a target; duplicates are merged.",
+      "params": {
+        "agent_id": {
+          "type": "string"
+        },
+        "slot": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "P1",
+                  "P2",
+                  "P3",
+                  "P4",
+                  "INFO"
+                ]
+              },
+              "signals": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "channel": {
+                "type": "string",
+                "enum": [
+                  "static",
+                  "witness",
+                  "onchain",
+                  "reproduction",
+                  "manual",
+                  "code"
+                ]
+              },
+              "evidence": {
+                "type": "object"
+              },
+              "letter": {
+                "type": "string",
+                "enum": [
+                  "A1",
+                  "A2",
+                  "A3",
+                  "A4"
+                ]
+              }
+            },
+            "required": [
+              "title",
+              "signals",
+              "channel"
+            ]
+          }
+        },
+        "drops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "letter": {
+                "type": "string",
+                "enum": [
+                  "A1",
+                  "A2",
+                  "A3",
+                  "A4"
+                ]
+              },
+              "stage": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "letter",
+              "reason"
+            ]
+          }
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "list_findings",
+      "summary": "List findings, optionally filtered by slot, tier or status.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "DOUBLE-CONFIRMED",
+            "SINGLE-CHANNEL",
+            "UNPROVEN",
+            "WALL"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "default": 100
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "adjudicate_finding",
+      "summary": "Re-score a finding from its observations and state its tier.",
+      "params": {
+        "finding_id": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "why_survived",
+      "summary": "Explain a survivor: which gates passed, which drops killed the rest.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "finding_id": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "run_static_analysis",
+      "summary": "Run the source checks for a target and record the findings they support.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "repo_path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "submit": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "witness_claim",
+      "summary": "Check a claim with the independent witness: keccak, secp256k1 or chain read.",
+      "params": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "keccak",
+            "secp256k1",
+            "onchain",
+            "supply",
+            "balance"
+          ]
+        },
+        "finding_id": {
+          "type": "string"
+        },
+        "slot": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "public_key": {
+          "type": "string"
+        },
+        "expected": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "get_verdict",
+      "summary": "Return the verdict for a target, or for the whole campaign.",
+      "params": {
+        "slot": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "campaign_status",
+      "summary": "Fleet, coverage, tier counts and the open work.",
+      "params": {},
+      "returns": "object"
+    },
+    {
+      "name": "board",
+      "summary": "The persistent board: findings, observations, claims and gate drops.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "default": 50
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "ledger_stats",
+      "summary": "Row counts and disk footprint of the ledger.",
+      "params": {},
+      "returns": "object"
+    },
+    {
+      "name": "checkpoint",
+      "summary": "Take a checkpoint and return its marker.",
+      "params": {},
+      "returns": "object"
+    },
+    {
+      "name": "rollback",
+      "summary": "Undo every operation recorded after a checkpoint.",
+      "params": {
+        "marker": {
+          "type": "integer"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "export_report",
+      "summary": "Write a bounty-ready report for a target and return its path.",
+      "params": {
+        "slot": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "reset_workspace",
+      "summary": "Clear the ledger. Requires confirm=true.",
+      "params": {
+        "confirm": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "claim_work",
+      "summary": "Claim an audit assignment for an agent and return the target plus its brief.",
+      "params": {
+        "agent_id": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "dispatch",
+            "valueflow",
+            "authority",
+            "capacity",
+            "entry",
+            "toolchain",
+            "reproduction",
+            "quantify"
+          ]
+        },
+        "max_items": {
+          "type": "integer",
+          "default": 1,
+          "maximum": 8
+        }
+      },
+      "returns": "object"
+    },
+    {
+      "name": "agent_heartbeat",
+      "summary": "Report agent liveness and the work it is holding.",
+      "params": {
+        "agent_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "object"
+        }
+      },
+      "returns": "object"
+    }
+  ],
+  "tool_count": 22
+}

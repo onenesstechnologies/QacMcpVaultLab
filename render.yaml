@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: qac-vault-lab
+    runtime: python
+    plan: starter
+    region: frankfurt
+    branch: main
+    healthCheckPath: /health
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m qacvl.server
+    disk:
+      name: qacvl-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: QACVL_DATA_DIR
+        value: /var/data
+      - key: QACVL_HOST
+        value: 0.0.0.0
+      - key: QACVL_PORT
+        value: 8000
+      - key: QACVL_MCP_PATH
+        value: /mcp
+      - key: QACVL_EXECUTION_MODE
+        value: local
+      - key: QACVL_MAX_AGENTS
+        value: "4"
+      - key: QACVL_CHAIN
+        value: bsc
+      - key: QACVL_QUORUM
+        value: "2"
+      - key: QACVL_RPC_URLS
+        sync: false
+      - key: QACVL_AUTH_TOKEN
+        sync: false
+      - key: QACVL_OLLAMA_BASE_URL
+        sync: false
+      - key: QACVL_OLLAMA_API_KEY
+        sync: false
